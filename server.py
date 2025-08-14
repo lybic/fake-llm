@@ -1,7 +1,36 @@
-from flask import Flask, request, jsonify, Response
+#!/usr/bin/env python3
+# -*- coding: UTF-8 -*-
+#
+# Copyright (c) 2019-2025   Beijing Tingyu Technology Co., Ltd.
+# Copyright (c) 2025        Lybic Development Team <team@lybic.ai, lybic@tingyutech.com>
+# Copyright (c) 2025        Lu Yicheng <luyicheng@tingyutech.com>
+#
+# Author: AEnjoy <aenjoyable@163.com>
+#
+# These Terms of Service ("Terms") set forth the rules governing your access to and use of the website lybic.ai
+# ("Website"), our web applications, and other services (collectively, the "Services") provided by Beijing Tingyu
+# Technology Co., Ltd. ("Company," "we," "us," or "our"), a company registered in Haidian District, Beijing. Any
+# breach of these Terms may result in the suspension or termination of your access to the Services.
+# By accessing and using the Services and/or the Website, you represent that you are at least 18 years old,
+# acknowledge that you have read and understood these Terms, and agree to be bound by them. By using or accessing
+# the Services and/or the Website, you further represent and warrant that you have the legal capacity and authority
+# to agree to these Terms, whether as an individual or on behalf of a company. If you do not agree to all of these
+# Terms, do not access or use the Website or Services.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+# THE SOFTWARE.
+
+"""base.py holds the base client for Lybic API."""
 import json
 import time
 import uuid
+
+from flask import Flask, request, jsonify, Response
 
 app = Flask(__name__)
 
@@ -9,7 +38,12 @@ mock_responses = {
     'default': "default response content"
 }
 
-mock_model = 'gpt-4o'
+configure = {
+    'mock_model' : 'gpt-4o',
+    'host': '0.0.0.0',
+    'port': 80,
+    'debug': True,
+}
 
 @app.route('/configure', methods=['POST'])
 async def configure_response():
@@ -25,15 +59,14 @@ async def configure_response():
     data = request.get_json()
     if not data or 'request_content' not in data or 'response_content' not in data:
         return jsonify({"error": "Invalid configuration format"}), 400
-    
+
     request_content = data['request_content']
     response_content = data['response_content']
 
     mock_responses[request_content] = response_content
     mock_responses['default'] = response_content
     if 'model' in data:
-        global mock_model
-        mock_model = data['model']
+        configure['mock_model'] = data['model']
 
     return jsonify({
         "message": "Configuration updated successfully",
@@ -43,6 +76,21 @@ async def configure_response():
 
 @app.route('/v1/chat/completions', methods=['POST'])
 async def chat_completions():
+    """
+    Request Body:
+    {
+        "model": "model-name",
+        "messages": [
+            {
+                "role": "user",
+                "content": "request"
+            }
+        ],
+        "stream": true
+    }
+    Return:
+
+    """
     request_data = request.get_json()
     # get last message
     last_message = ""
@@ -93,29 +141,29 @@ async def chat_completions():
             yield "data: [DONE]\n\n"
 
         return Response(generate_stream(), mimetype='text/event-stream')
-    else:
-        response_payload = {
-            "id": f"chatcmpl-{uuid.uuid4()}",
-            "object": "chat.completion",
-            "created": int(time.time()),
-            "model": mock_model,
-            "choices": [
-                {
-                    "index": 0,
-                    "message": {
-                        "role": "assistant",
-                        "content": response_content
-                    },
-                    "finish_reason": "stop"
-                }
-            ],
-            "usage": {
-                "prompt_tokens": len(last_message),
-                "completion_tokens": len(response_content),
-                "total_tokens": len(last_message) + len(response_content)
+
+    response_payload = {
+        "id": f"chatcmpl-{uuid.uuid4()}",
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": configure['mock_model'],
+        "choices": [
+            {
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": response_content
+                },
+                "finish_reason": "stop"
             }
+        ],
+        "usage": {
+            "prompt_tokens": len(last_message),
+            "completion_tokens": len(response_content),
+            "total_tokens": len(last_message) + len(response_content)
         }
-        return jsonify(response_payload)
+    }
+    return jsonify(response_payload)
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=80, debug=True)
+    app.run(host=configure['host'], port=configure['port'], debug=configure['debug'])
